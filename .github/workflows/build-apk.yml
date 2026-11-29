@@ -60,6 +60,9 @@ jobs:
           if [ -f icon-only.png ]; then
             mkdir -p assets
             cp icon-only.png assets/icon-only.png
+            if [ -f icon-foreground.png ]; then
+              cp icon-foreground.png assets/icon-foreground.png
+            fi
             npx @capacitor/assets generate --android --iconBackgroundColor '#021527'
           else
             echo "icon-only.png not found, using default icon"
