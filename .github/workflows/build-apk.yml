@@ -37,6 +37,18 @@ jobs:
       - name: Build web app
         run: bun run build
 
+      - name: Create Capacitor config if missing
+        run: |
+          if [ ! -f capacitor.config.ts ] && [ ! -f capacitor.config.json ]; then
+            cat > capacitor.config.json <<'JSON'
+          {
+            "appId": "com.agis.area7",
+            "appName": "Monitoring Area 7",
+            "webDir": "dist"
+          }
+          JSON
+          fi
+
       - name: Add Android platform
         run: |
           if [ ! -d "android" ]; then
