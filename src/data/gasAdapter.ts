@@ -78,7 +78,14 @@ export interface GasBundle {
     stores: Array<Record<string, unknown>>;
     disc?: {batch?: Record<string, Record<string, [number, number, number]>>};
   };
-  hx?: Record<string, unknown>;
+  hx?: {
+    year: number;
+    last: number;
+    updated?: string;
+    stores?: Array<{c: string; n?: string}>;
+    cur?: Record<string, Array<[number | null, number | null, number?, number?, number?, number?] | null>>;
+    ly?: Record<string, Array<[number | null, number | null, number?, number?, number?, number?] | null>>;
+  };
 }
 
 export interface MissingStoreEntry {
@@ -347,8 +354,12 @@ export function applyGasBundleToApp(bundle: GasBundle): {
   activeGasBundle = bundle;
 
   const meta = bundle.boot?.meta;
-  const baseYear = meta?.baseYear ?? new Date().getFullYear();
-  const lastDn = meta?.lastDn ?? getTodayWibDn(baseYear) - 1;
+  const baseYear = meta?.baseYear ?? bundle.hx?.year ?? new Date().getFullYear();
+  const hxOff = bundle.hx?.year ? ymdToDn(baseYear, bundle.hx.year, 1, 1) : 0;
+  const hxLastDn =
+    bundle.hx?.cur && typeof bundle.hx.last === 'number' ? hxOff + bundle.hx.last : null;
+  const rawLastDn = meta?.lastDn ?? getTodayWibDn(baseYear) - 1;
+  const lastDn = hxLastDn !== null ? hxLastDn : rawLastDn;
   const mtdStart = monStartDn(baseYear, lastDn);
   const lmEnd = Math.max(0, mtdStart - 1);
   const lmStart = monStartDn(baseYear, lmEnd);
@@ -358,6 +369,36 @@ export function applyGasBundleToApp(bundle: GasBundle): {
   const lyOffset = 365;
   const lyA = Math.max(0, mtdStart - lyOffset);
   const lyB = Math.max(0, lastDn - lyOffset);
+
+  const hxSumRange = (storeId: string, a: number, b: number) => {
+    const curArr = bundle.hx?.cur?.[storeId];
+    if (!curArr) return null;
+    const lyArr = bundle.hx?.ly?.[storeId] ?? [];
+    let st = 0;
+    let sv = 0;
+    let tt = 0;
+    let tv = 0;
+    let xt = 0;
+    let xv = 0;
+    let lyv = 0;
+    let n = 0;
+    const iStart = Math.max(0, a - hxOff);
+    const iEnd = Math.min(curArr.length - 1, b - hxOff);
+    for (let i = iStart; i <= iEnd; i++) {
+      const r = curArr[i];
+      if (!r || r[0] == null || r[1] == null) continue;
+      st += r[0];
+      sv += r[1];
+      tt += r[2] || 0;
+      tv += r[3] || 0;
+      xt += r[4] || 0;
+      xv += r[5] || 0;
+      n++;
+      const l = lyArr[i];
+      if (l && l[1] != null && l[3] != null && l[5] != null) lyv += l[1];
+    }
+    return n > 0 ? {st, sv, tt, tv, xt, xv, lyv, n} : null;
+  };
 
   const settings = (bundle.boot?.settings ?? {}) as Record<string, unknown>;
   const rawGeo = (settings.geo ?? {}) as Record<string, [number, number]>;
@@ -369,22 +410,33 @@ export function applyGasBundleToApp(bundle: GasBundle): {
     const dStore = bundle.daily?.stores?.[ms.id] ?? {};
     const cStore = bundle.core?.stores?.[ms.id] ?? {};
     const invRow = bundle.inv?.stores?.find((r) => String(r.id) === ms.id);
+    const hxMtd = hxSumRange(ms.id, mtdStart, lastDn);
+    const hxLm = hxSumRange(ms.id, lmStart, Math.min(lmEnd, lmStart + (lastDn - mtdStart)));
+    const hxW7 = hxSumRange(ms.id, w7Start, lastDn);
+    const hxPw = hxSumRange(ms.id, pwStart, pwEnd);
 
-    const salesMtd = sumRange(dStore.sv, mtdStart, lastDn) || (base?.salesMtd ?? 0);
-    const targetMtd = sumRange(dStore.tg, mtdStart, lastDn) || (base?.targetMtd ?? 0);
-    const salesLm = sumRange(dStore.sv, lmStart, lmEnd);
-    const salesLy = sumRange(dStore.sv, lyA, lyB);
-    const salesW = sumRange(dStore.sv, w7Start, lastDn);
-    const salesPw = sumRange(dStore.sv, pwStart, pwEnd);
+    const salesMtd = hxMtd?.sv ?? (sumRange(dStore.sv, mtdStart, lastDn) || (base?.salesMtd ?? 0));
+    const targetMtd = hxMtd?.st ?? (sumRange(dStore.tg, mtdStart, lastDn) || (base?.targetMtd ?? 0));
+    const salesLm = hxLm?.sv ?? sumRange(dStore.sv, lmStart, lmEnd);
+    const salesLy = hxMtd?.lyv ?? sumRange(dStore.sv, lyA, lyB);
+    const salesW = hxW7?.sv ?? sumRange(dStore.sv, w7Start, lastDn);
+    const salesPw = hxPw?.sv ?? sumRange(dStore.sv, pwStart, pwEnd);
 
     const lyGrowth = salesLy > 0 ? ((salesMtd - salesLy) / salesLy) * 100 : (base?.lyGrowth ?? 0);
-    const lmGrowth = salesLm > 0 ? ((salesMtd - salesLm) / salesLm) * 100 : (base?.lmGrowth ?? 0);
+    const lmGrowth =
+      hxMtd && hxLm && hxLm.n > 0 && hxLm.sv > 0
+        ? ((hxMtd.sv / hxMtd.n) / (hxLm.sv / hxLm.n) - 1) * 100
+        : salesLm > 0
+          ? ((salesMtd - salesLm) / salesLm) * 100
+          : (base?.lmGrowth ?? 0);
     const lwGrowth = salesPw > 0 ? ((salesW - salesPw) / salesPw) * 100 : (base?.lwGrowth ?? 0);
 
-    const traffic = Math.round(sumRange(dStore.tr, mtdStart, lastDn)) || (base?.traffic ?? 0);
-    const trafficTarget = Math.round(sumRange(dStore.trT, mtdStart, lastDn)) || (base?.trafficTarget ?? 0);
-    const trx = Math.round(sumRange(dStore.x, mtdStart, lastDn)) || (base?.trx ?? 0);
-    const trxTarget = Math.round(sumRange(dStore.xT, mtdStart, lastDn)) || (base?.trxTarget ?? 0);
+    const traffic = Math.round(hxMtd?.tv ?? sumRange(dStore.tr, mtdStart, lastDn)) || (base?.traffic ?? 0);
+    const trafficTarget =
+      Math.round(hxMtd?.tt ?? sumRange(dStore.trT, mtdStart, lastDn)) || (base?.trafficTarget ?? 0);
+    const trx = Math.round(hxMtd?.xv ?? sumRange(dStore.x, mtdStart, lastDn)) || (base?.trx ?? 0);
+    const trxTarget =
+      Math.round(hxMtd?.xt ?? sumRange(dStore.xT, mtdStart, lastDn)) || (base?.trxTarget ?? 0);
 
     const uN = sumRange(dStore.uN, mtdStart, lastDn);
     const uQ = sumRange(dStore.uQ, mtdStart, lastDn);
@@ -653,12 +705,47 @@ export function getLivePeriodTotalsFromBundle(
   onlineSales: number;
   offlineSales: number;
   projectSales: number;
+  storesAchieved?: number;
+  lyWeighted?: number | null;
+  lwWeighted?: number | null;
+  lmWeighted?: number | null;
 } | null {
   const bundle = activeGasBundle;
   const daily = bundle?.daily?.stores;
-  if (!bundle || !daily) return null;
+  if (!bundle || (!daily && !bundle.hx?.cur)) return null;
 
-  const {a, b} = getPeriodBounds(bundle, period, customRange);
+  const {a: rawA, b: rawB, baseYear} = getPeriodBounds(bundle, period, customRange);
+  const hxCur = bundle.hx?.cur;
+  const hxLy = bundle.hx?.ly;
+  const hxOff = bundle.hx?.year ? ymdToDn(baseYear, bundle.hx.year, 1, 1) : 0;
+  const hxLastDn = hxCur && typeof bundle.hx?.last === 'number' ? hxOff + bundle.hx.last : null;
+
+  // Match GAS heroHx() / hxMetric(): use Helios (hx) when available for period bounds
+  const canUseHx = Boolean(
+    hxCur &&
+      hxLastDn !== null &&
+      hxLastDn >= hxOff &&
+      (period === 'DAY' ||
+        period === 'MTD' ||
+        period === 'YTD' ||
+        (rawA >= hxOff && Math.min(rawB, hxLastDn) >= rawA)),
+  );
+
+  const a =
+    canUseHx && hxLastDn !== null && (period === 'DAY' || period === 'MTD' || period === 'YTD')
+      ? period === 'DAY'
+        ? hxLastDn
+        : period === 'MTD'
+          ? monStartDn(baseYear, hxLastDn)
+          : yrStartDn(baseYear, hxLastDn)
+      : rawA;
+  const b =
+    canUseHx && hxLastDn !== null
+      ? period === 'DAY' || period === 'MTD' || period === 'YTD'
+        ? hxLastDn
+        : Math.min(rawB, hxLastDn)
+      : rawB;
+
   let sales = 0;
   let target = 0;
   let traffic = 0;
@@ -671,12 +758,148 @@ export function getLivePeriodTotalsFromBundle(
   let onV = 0;
   let ofV = 0;
   let pjV = 0;
+  let storesAchieved = 0;
+  let lySales = 0;
+
+  if (canUseHx && hxCur) {
+    const hxAggRange = (ids: string[], rA: number, rB: number) => {
+      let st = 0;
+      let sv = 0;
+      let tt = 0;
+      let tv = 0;
+      let xt = 0;
+      let xv = 0;
+      let lyv = 0;
+      let n = 0;
+      ids.forEach((id) => {
+        const R = hxCur[id];
+        if (!R) return;
+        const L = hxLy?.[id] ?? [];
+        const start = Math.max(0, rA - hxOff);
+        const end = Math.min(R.length - 1, rB - hxOff);
+        for (let i = start; i <= end; i++) {
+          const r = R[i];
+          if (!r || r[0] == null || r[1] == null) continue;
+          st += r[0];
+          sv += r[1];
+          tt += r[2] || 0;
+          tv += r[3] || 0;
+          xt += r[4] || 0;
+          xv += r[5] || 0;
+          n++;
+          const l = L[i];
+          if (l && l[1] != null && l[3] != null && l[5] != null) lyv += l[1];
+        }
+      });
+      return {st, sv, tt, tv, xt, xv, lyv, n};
+    };
+
+    const allActiveIds = AREA7_STORES.map((s) => s.id);
+    const isUnfilteredAll =
+      storeIds.length >= allActiveIds.length && allActiveIds.every((id) => storeIds.includes(id));
+    const hxIds =
+      isUnfilteredAll && bundle.hx?.stores?.length
+        ? bundle.hx.stores.map((s) => s.c)
+        : storeIds;
+
+    const agg = hxAggRange(hxIds, a, b);
+    sales = agg.sv;
+    target = agg.st;
+    traffic = agg.tv;
+    trafficTarget = agg.tt;
+    trx = agg.xv;
+    trxTarget = agg.xt;
+    lySales = agg.lyv;
+
+    hxIds.forEach((id) => {
+      const q = hxAggRange([id], a, b);
+      if (q.n > 0 && q.sv >= q.st) storesAchieved++;
+    });
+
+    // Exact LFL vs LW & vs LM logic matching hxVs() in GAS
+    const calcHxVs = (kd: 'LW' | 'LM'): number | null => {
+      let ca = a;
+      let cb = b;
+      let pa = 0;
+      let pb = 0;
+      if (kd === 'LW') {
+        ca = period === 'DAY' ? b : b - a + 1 >= 7 || period === 'MTD' || period === 'YTD' ? b - 6 : a;
+        pa = ca - 7;
+        pb = b - 7;
+      } else {
+        const [, m, d] = dnToYmd(baseYear, b);
+        if (m === 1) return null;
+        const [y] = dnToYmd(baseYear, b);
+        const ps = ymdToDn(baseYear, y, m - 1, 1);
+        const pe = ymdToDn(baseYear, y, m, 0);
+        if (period === 'DAY' || (a === b && period !== 'MTD')) {
+          pa = ps + d - 1;
+          if (pa > pe) return null;
+          pb = pa;
+        } else if (a === monStartDn(baseYear, b)) {
+          pa = ps;
+          pb = Math.min(ps + (b - a), pe);
+        } else {
+          pa = Math.max(hxOff, a - 30);
+          pb = Math.max(pa, b - 30);
+        }
+      }
+      if (pa < hxOff || ca < hxOff) return null;
+      const lflIds = hxIds.filter(
+        (id) => hxAggRange([id], ca, cb).n > 0 && hxAggRange([id], pa, pb).n > 0,
+      );
+      if (!lflIds.length) return null;
+      const o1 = hxAggRange(lflIds, ca, cb);
+      const o2 = hxAggRange(lflIds, pa, pb);
+      const x = o1.sv / Math.max(1, cb - ca + 1);
+      const y = o2.sv / Math.max(1, pb - pa + 1);
+      return y > 0 ? (x / y - 1) * 100 : null;
+    };
+
+    if (daily) {
+      storeIds.forEach((id) => {
+        const o = daily[id];
+        if (!o) return;
+        uN += sumRange(o.uN, a, b);
+        uQ += sumRange(o.uQ, a, b);
+        uV += sumRange(o.uV, a, b);
+        onV += sumRange(o.onV, a, b);
+        ofV += sumRange(o.ofV, a, b);
+        pjV += sumRange(o.pjV, a, b);
+      });
+    }
+
+    if (sales > 0 || target > 0) {
+      return {
+        sales,
+        target,
+        traffic: Math.round(traffic),
+        trafficTarget: Math.round(trafficTarget),
+        trx: Math.round(trx),
+        trxTarget: Math.round(trxTarget),
+        upt: uN > 0 ? uQ / uN : 2.4,
+        aur: uQ > 0 ? uV / uQ : 115000,
+        onlineSales: onV,
+        offlineSales: ofV > 0 ? ofV : Math.max(0, sales - onV - pjV),
+        projectSales: pjV,
+        storesAchieved,
+        lyWeighted: lySales > 0 ? ((sales - lySales) / lySales) * 100 : null,
+        lwWeighted: period === 'YTD' ? null : calcHxVs('LW'),
+        lmWeighted: period === 'YTD' ? null : calcHxVs('LM'),
+      };
+    }
+  }
+
+  if (!daily) return null;
 
   storeIds.forEach((id) => {
     const o = daily[id];
     if (!o) return;
-    sales += sumRange(o.sv, a, b);
-    target += sumRange(o.tg, a, b);
+    const sv = sumRange(o.sv, a, b);
+    const tg = sumRange(o.tg, a, b);
+    if (tg > 0 && sv >= tg) storesAchieved++;
+    sales += sv;
+    target += tg;
     traffic += sumRange(o.tr, a, b);
     trafficTarget += sumRange(o.trT, a, b);
     trx += sumRange(o.x, a, b);
@@ -703,36 +926,8 @@ export function getLivePeriodTotalsFromBundle(
     onlineSales: onV,
     offlineSales: ofV > 0 ? ofV : Math.max(0, sales - onV - pjV),
     projectSales: pjV,
+    storesAchieved,
   };
 }
 
 registerLivePeriodTotalsProvider(getLivePeriodTotalsFromBundle);
-
-export const GAS_BRIDGE_CODE = `// Tempel di bagian paling atas fungsi doGet(e) pada Code.gs Apps Script Anda:
-function doGet(e) {
-  var api = e && e.parameter ? e.parameter.api : '';
-  if (api) {
-    var payload = {};
-    if (api === 'bundle') {
-      var names = ['daily','core','dept','upt','seg','sid','inc','xm','inv'];
-      payload = { boot: getBoot() };
-      names.forEach(function(n) {
-        try { var raw = getSection(n); if (raw) payload[n] = JSON.parse(raw); } catch (err) {}
-      });
-    } else if (api === 'boot') {
-      payload = getBoot();
-    } else if (api === 'section') {
-      var sec = getSection(e.parameter.name || 'daily');
-      payload = sec ? JSON.parse(sec) : {};
-    } else if (api === 'hx') {
-      payload = typeof hxGet === 'function' ? hxGet(false) : {};
-    }
-    return ContentService
-      .createTextOutput(JSON.stringify(payload))
-      .setMimeType(ContentService.MimeType.JSON);
-  }
-  // Kode HTML bawaan Anda tetap berjalan seperti biasa di bawah ini:
-  return HtmlService.createTemplateFromFile('Index')
-    .evaluate()
-    .setTitle('AZKO Area 7');
-}`;

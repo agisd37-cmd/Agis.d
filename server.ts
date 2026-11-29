@@ -412,7 +412,12 @@ async function startServer() {
     }
 
     try {
-      const result = await fetchGasEndpoint(gasUrl, {api: 'bundle'}, 20000);
+      const force = req.query.force === '1';
+      const result = await fetchGasEndpoint(
+        gasUrl,
+        force ? {api: 'bundle', force: '1'} : {api: 'bundle'},
+        25000,
+      );
       const hash = crypto.createHash('sha256').update(result.text).digest('hex').slice(0, 16);
       const changed = lastScriptHash !== null && lastScriptHash !== hash;
       lastScriptHash = hash;
@@ -439,8 +444,8 @@ async function startServer() {
       if (bootJson && (bootJson.meta || bootJson.settings)) {
         const sectionNames = ['daily', 'core', 'dept', 'upt', 'seg', 'sid', 'inc', 'xm', 'inv'];
         const bundle: Record<string, unknown> = {boot: bootJson};
-        await Promise.all(
-          sectionNames.map(async (sec) => {
+        await Promise.all([
+          ...sectionNames.map(async (sec) => {
             try {
               const secRes = await fetchGasEndpoint(gasUrl, {api: 'section', name: sec}, 12000);
               const secJson = tryParseJson(secRes.text);
@@ -449,7 +454,16 @@ async function startServer() {
               // optional section skip
             }
           }),
-        );
+          (async () => {
+            try {
+              const hxRes = await fetchGasEndpoint(gasUrl, {api: 'hx'}, 12000);
+              const hxJson = tryParseJson(hxRes.text);
+              if (hxJson) bundle.hx = hxJson;
+            } catch {
+              // optional hx skip
+            }
+          })(),
+        ]);
         const bundleHash = crypto
           .createHash('sha256')
           .update(JSON.stringify(bundle))

@@ -559,6 +559,24 @@ export const ModuleViews: React.FC<ModuleViewsProps> = ({
         {/* =================================================================== */}
         {menu === 'ringkasan' && (
           <>
+            {syncState.mode !== 'live' && (
+              <button
+                type="button"
+                onClick={() => onNavigateMenu('setting')}
+                className="a7-card flex w-full cursor-pointer items-center justify-between gap-3 rounded-2xl border border-amber-400/50 bg-amber-50/80 px-4 py-3 text-left text-xs transition hover:brightness-95 dark:bg-amber-950/30"
+              >
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <AlertTriangle className="h-4 w-4 shrink-0 text-amber-500" />
+                  <div className="min-w-0">
+                    <span className="a7-text-main font-bold">Mode Data Snapshot</span>
+                    <span className="a7-text-mut block text-[11px]">
+                      Menampilkan data snapshot · ketuk Setting untuk tarik data live terbaru.
+                    </span>
+                  </div>
+                </div>
+                <span className="a7-accent shrink-0 font-bold underline">Cek Setting →</span>
+              </button>
+            )}
             <div className="grid gap-3.5 md:grid-cols-3">
               {(
                 [
@@ -896,13 +914,31 @@ export const ModuleViews: React.FC<ModuleViewsProps> = ({
         {/* =================================================================== */}
         {menu === 'sales' && (
           <>
+            {syncState.mode !== 'live' && (
+              <button
+                type="button"
+                onClick={() => onNavigateMenu('setting')}
+                className="a7-card flex w-full cursor-pointer items-center justify-between gap-3 rounded-2xl border border-amber-400/50 bg-amber-50/80 px-4 py-3 text-left text-xs transition hover:brightness-95 dark:bg-amber-950/30"
+              >
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <AlertTriangle className="h-4 w-4 shrink-0 text-amber-500" />
+                  <div className="min-w-0">
+                    <span className="a7-text-main font-bold">Mode Data Snapshot</span>
+                    <span className="a7-text-mut block text-[11px]">
+                      Ketuk untuk sinkronisasi ulang data live dari server Area 7.
+                    </span>
+                  </div>
+                </div>
+                <span className="a7-accent shrink-0 font-bold underline">Buka Setting →</span>
+              </button>
+            )}
             {/* 3 Big Clickable Period KPI Cards */}
             <div className="grid gap-3.5 md:grid-cols-3">
               {(
                 [
-                  {key: 'day' as const, title: 'Harian (28 Nov)', data: dayAgg, slot: 0, onlyLy: false},
-                  {key: 'mtd' as const, title: 'MTD November', data: mtdAgg, slot: 1, onlyLy: false},
-                  {key: 'ytd' as const, title: 'YTD 2026', data: ytdAgg, slot: 2, onlyLy: true},
+                  {key: 'day' as const, title: PERIOD_SCALE.DAY.label, data: dayAgg, slot: 0, onlyLy: false},
+                  {key: 'mtd' as const, title: PERIOD_SCALE.MTD.label, data: mtdAgg, slot: 1, onlyLy: false},
+                  {key: 'ytd' as const, title: PERIOD_SCALE.YTD.label, data: ytdAgg, slot: 2, onlyLy: true},
                 ] as const
               ).map((c) => (
                 <button

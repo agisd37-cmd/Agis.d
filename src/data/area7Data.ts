@@ -1169,6 +1169,10 @@ export interface LivePeriodTotalsOverride {
   onlineSales: number;
   offlineSales: number;
   projectSales: number;
+  storesAchieved?: number;
+  lyWeighted?: number | null;
+  lwWeighted?: number | null;
+  lmWeighted?: number | null;
 }
 
 let livePeriodTotalsProvider:
@@ -1244,16 +1248,25 @@ export function getAggregatedMetrics(
   const avgMos = stores.reduce((acc, s) => acc + s.mos * s.stockValue, 0) / Math.max(1, stockValue);
 
   const lyWeighted =
-    stores.reduce((acc, s) => acc + s.lyGrowth * s.salesMtd, 0) /
-    Math.max(1, stores.reduce((acc, s) => acc + s.salesMtd, 0));
+    live?.lyWeighted !== undefined && live?.lyWeighted !== null
+      ? live.lyWeighted
+      : stores.reduce((acc, s) => acc + s.lyGrowth * s.salesMtd, 0) /
+        Math.max(1, stores.reduce((acc, s) => acc + s.salesMtd, 0));
   const lwWeighted =
-    stores.reduce((acc, s) => acc + s.lwGrowth * s.salesMtd, 0) /
-    Math.max(1, stores.reduce((acc, s) => acc + s.salesMtd, 0));
+    live?.lwWeighted !== undefined && live?.lwWeighted !== null
+      ? live.lwWeighted
+      : stores.reduce((acc, s) => acc + s.lwGrowth * s.salesMtd, 0) /
+        Math.max(1, stores.reduce((acc, s) => acc + s.salesMtd, 0));
   const lmWeighted =
-    stores.reduce((acc, s) => acc + s.lmGrowth * s.salesMtd, 0) /
-    Math.max(1, stores.reduce((acc, s) => acc + s.salesMtd, 0));
+    live?.lmWeighted !== undefined && live?.lmWeighted !== null
+      ? live.lmWeighted
+      : stores.reduce((acc, s) => acc + s.lmGrowth * s.salesMtd, 0) /
+        Math.max(1, stores.reduce((acc, s) => acc + s.salesMtd, 0));
 
-  const storesAchieved = stores.filter((s) => s.salesMtd >= s.targetMtd).length;
+  const storesAchieved =
+    live?.storesAchieved !== undefined
+      ? live.storesAchieved
+      : stores.filter((s) => s.salesMtd >= s.targetMtd).length;
   const storesDropped = stores.filter((s) => s.lyGrowth <= -5).length;
 
   return {

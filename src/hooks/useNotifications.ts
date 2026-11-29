@@ -329,7 +329,9 @@ export function useNotifications(
         // 1. Try server proxy endpoint (/api/gas-live)
         let handled = false;
         try {
-          const res = await authFetchRef.current(`/api/gas-live?url=${encodeURIComponent(targetUrl)}`);
+          const res = await authFetchRef.current(
+            `/api/gas-live?url=${encodeURIComponent(targetUrl)}${notifyOnNoChange ? '&force=1' : ''}`,
+          );
           if (res.ok) {
             const data = (await res.json()) as {
               ok: boolean;
@@ -376,7 +378,7 @@ export function useNotifications(
                   title: `${first.id} belum input tgl (${first.datesLabel})`,
                   message:
                     data.mode === 'html_only'
-                      ? `Tersambung ke script (${data.hash ?? '-'}). Tambahkan handler ?api=bundle di Code.gs untuk sync spreadsheet live.`
+                      ? `Tersambung ke server script (${data.hash ?? '-'}). Memakai data snapshot.`
                       : `Data diperiksa · ${refreshedMissing.sales.length} toko belum input sales harian.`,
                   category: 'penjualan',
                   targetMenu: 'sales',

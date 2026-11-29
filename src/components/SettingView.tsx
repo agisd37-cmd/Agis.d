@@ -5,7 +5,6 @@ import {
   Camera,
   Check,
   Clock,
-  Copy,
   Link2,
   MapPin,
   RefreshCw,
@@ -21,7 +20,6 @@ import {
   type AppSettings,
   type RoleCode,
 } from '../data/area7Data';
-import {GAS_BRIDGE_CODE} from '../data/gasAdapter';
 import type {ScriptSyncState} from '../hooks/useNotifications';
 
 interface SettingViewProps {
@@ -165,8 +163,6 @@ export const SettingView: React.FC<SettingViewProps> = ({
   const [rebuilding, setRebuilding] = useState(false);
   const [rebuildLogs, setRebuildLogs] = useState<string[]>([]);
   const [gasUrlInput, setGasUrlInput] = useState(() => syncState.gasUrl);
-  const [showBridgeHelp, setShowBridgeHelp] = useState(false);
-  const [copiedBridge, setCopiedBridge] = useState(false);
 
   useEffect(() => {
     if (!savedBanner) return;
@@ -932,11 +928,9 @@ export const SettingView: React.FC<SettingViewProps> = ({
               >
                 {syncState.mode === 'live'
                   ? 'Live Terhubung (Spreadsheet Aktif)'
-                  : syncState.htmlOnly
-                    ? 'Menunggu Bridge JSON di Code.gs'
-                    : syncState.reachable
-                      ? 'Terhubung (Snapshot)'
-                      : 'Cache Lokal'}
+                  : syncState.reachable
+                    ? 'Terhubung (Snapshot)'
+                    : 'Cache Lokal'}
               </span>
             </div>
             <div className="a7-text-mut text-[11px] tabular-nums">
@@ -1005,49 +999,6 @@ export const SettingView: React.FC<SettingViewProps> = ({
                   : '⏰ Pasang jadwal harian (jam 05.00)'}
               </span>
             </button>
-          </div>
-
-          {/* Panduan 1-Menit menghubungkan Apps Script agar data Spreadsheet selalu live */}
-          <div className="a7-card-soft mt-3 rounded-xl border p-3">
-            <button
-              type="button"
-              onClick={() => setShowBridgeHelp((v) => !v)}
-              className="flex w-full items-center justify-between gap-2 text-left text-xs font-semibold"
-            >
-              <span className="a7-text-main">
-                {syncState.mode === 'live'
-                  ? '✅ Sinkronisasi JSON Spreadsheet aktif (klik untuk lihat kode bridge)'
-                  : '🔗 Cara agar semua angka spreadsheet ikut live otomatis (1 menit)'}
-              </span>
-              <span className="a7-accent shrink-0 text-[11px]">
-                {showBridgeHelp ? 'Sembunyikan' : 'Lihat kode'}
-              </span>
-            </button>
-            {showBridgeHelp && (
-              <div className="mt-2.5 space-y-2 text-[11px]">
-                <p className="a7-text-mut leading-relaxed">
-                  Tempel potongan kode berikut ke bagian paling atas fungsi <code className="font-mono">doGet(e)</code> pada editor Google Apps Script Anda, lalu klik <strong>Deploy → Kelola deployment → Versi baru</strong> agar aplikasi ini langsung menarik data terbaru setiap hari dari Spreadsheet:
-                </p>
-                <div className="relative">
-                  <pre className="max-h-52 overflow-auto rounded-xl bg-slate-950 p-3 font-mono text-[10px] leading-relaxed text-emerald-300">
-                    {GAS_BRIDGE_CODE}
-                  </pre>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      navigator.clipboard?.writeText(GAS_BRIDGE_CODE);
-                      setCopiedBridge(true);
-                      window.setTimeout(() => setCopiedBridge(false), 2000);
-                      showNotice('Kode bridge Code.gs disalin ✓');
-                    }}
-                    className="absolute right-2 top-2 inline-flex items-center gap-1 rounded-lg bg-slate-800 px-2.5 py-1 text-[10px] font-semibold text-white hover:bg-slate-700"
-                  >
-                    <Copy className="h-3 w-3" />
-                    <span>{copiedBridge ? 'Tersalin' : 'Salin Kode'}</span>
-                  </button>
-                </div>
-              </div>
-            )}
           </div>
 
           {rebuildLogs.length > 0 && (
